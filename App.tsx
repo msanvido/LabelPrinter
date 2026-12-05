@@ -14,7 +14,8 @@ import {
   Trash2,
   FileDown,
   FileText,
-  Grid
+  Grid,
+  Printer
 } from 'lucide-react';
 import { jsPDF } from "jspdf";
 import { Card } from './components/Card';
@@ -227,7 +228,13 @@ export default function App() {
     });
   }, [parsedData, filterColumn, selectedFilters]);
 
-  // --- PDF Generation Handler ---
+  // --- Print & PDF Generation Handlers ---
+
+  const handlePrint = () => {
+    setTimeout(() => {
+      window.print();
+    }, 50);
+  };
 
   const handleDownloadPDF = () => {
     setIsGenerating(true);
@@ -352,10 +359,56 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-20">
+    <div className="app-shell min-h-screen bg-slate-50 font-sans text-slate-900 pb-20">
       
-      {/* Styles for Web Preview only - Dynamic Sheet Styling */}
+      {/* Styles for Web Preview & Print Output */}
       <style>{`
+        @page {
+          size: letter;
+          margin: 0;
+        }
+        @media screen {
+          .print-area {
+            display: none;
+          }
+        }
+        @media print {
+          html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            background: white !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          .app-shell {
+            min-height: 0 !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: white !important;
+          }
+          .no-print {
+            display: none !important;
+          }
+          .print-area {
+            display: block !important;
+          }
+          .print-label-sheet {
+            display: grid;
+            box-sizing: border-box;
+            background: white;
+            overflow: hidden;
+            break-inside: avoid;
+          }
+          .print-label-sheet:not(:last-child) {
+            break-after: page;
+            page-break-after: always;
+          }
+          .print-label-item {
+            box-sizing: border-box;
+            padding: ${selectedLayout.paddingInternal}in;
+            overflow: hidden;
+          }
+        }
         .web-preview-sheet {
           background: white;
           box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
@@ -378,7 +431,7 @@ export default function App() {
       `}</style>
 
       {/* --- Navigation Bar --- */}
-      <nav className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+      <nav className="no-print bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center gap-3">
@@ -417,25 +470,37 @@ export default function App() {
               
               <div className="h-8 w-px bg-slate-200 mx-1"></div>
 
-              <Button 
-                onClick={handleDownloadPDF} 
-                variant="primary" 
-                disabled={processedData.length === 0 || isGenerating}
-                title="Generate and download PDF"
-              >
-                {isGenerating ? (
-                  <RefreshCw size={18} className="animate-spin" />
-                ) : (
-                  <Download size={18} />
-                )}
-                {isGenerating ? "Generating..." : "Download PDF"}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button 
+                  onClick={handlePrint} 
+                  variant="outline" 
+                  disabled={processedData.length === 0}
+                  title="Print labels directly"
+                >
+                  <Printer size={18} />
+                  Print
+                </Button>
+
+                <Button 
+                  onClick={handleDownloadPDF} 
+                  variant="primary" 
+                  disabled={processedData.length === 0 || isGenerating}
+                  title="Generate and download PDF"
+                >
+                  {isGenerating ? (
+                    <RefreshCw size={18} className="animate-spin" />
+                  ) : (
+                    <Download size={18} />
+                  )}
+                  {isGenerating ? "Generating..." : "Download PDF"}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="no-print max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
         {/* === TAB 1: INPUT & DESIGN === */}
         {activeTab === 'input' && (
@@ -668,7 +733,7 @@ export default function App() {
                      </h2>
                      <div className="bg-yellow-50 text-yellow-800 text-sm px-4 py-2 rounded-lg border border-yellow-100 flex items-center gap-2 shadow-sm">
                         <AlertCircle size={16} />
-                        <span>Important: When printing PDF, ensure scale is set to <strong>100%</strong> or <strong>"Actual Size"</strong>.</span>
+                        <span>Important: When printing, ensure scale is set to <strong>100%</strong> or <strong>"Actual Size"</strong> (and margins to <strong>None</strong>).</span>
                      </div>
                 </div>
 
@@ -772,6 +837,32 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* --- Print Output Area (Hidden on Screen, Visible When Printing) --- */}
+      <div className="print-area">
+        {chunkedData.map((chunk, pageIdx) => (
+          <div
+            key={pageIdx}
+            className="print-label-sheet"
+            style={{
+              width: `${selectedLayout.pageWidth}in`,
+              height: `${selectedLayout.pageHeight - 0.01}in`,
+              gridTemplateColumns: `repeat(${selectedLayout.numCols}, ${selectedLayout.colWidth}in)`,
+              gridTemplateRows: `repeat(${selectedLayout.numRows}, ${selectedLayout.rowHeight}in)`,
+              columnGap: `${selectedLayout.horizontalGap}in`,
+              rowGap: `${selectedLayout.verticalGap}in`,
+              paddingTop: `${selectedLayout.marginTop}in`,
+              paddingLeft: `${selectedLayout.marginLeft}in`
+            }}
+          >
+            {chunk.map((record, i) => (
+              <div key={i} className="print-label-item">
+                <LabelContent record={record} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
